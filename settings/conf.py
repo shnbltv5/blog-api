@@ -12,5 +12,4 @@ DB_PASSWORD: str = config('BLOG_DB_PASSWORD', default='')
 DB_HOST: str = config('BLOG_DB_HOST', default='localhost')
 DB_PORT: str = config('BLOG_DB_PORT', default='5432')
 
-ACCESS_TOKEN_LIFETIME_MIN: int = config('BLOG_ACCESS_TOKEN_LIFETIME_MIN', default=15, cast=int)
-REFRESH_TOKEN_LIFETIME_DAYS: int = config('BLOG_REFRESH_TOKEN_LIFETIME_DAYS', default=7, cast=int)
+REDIS_URL: str = config('BLOG_REDIS_URL', default='redis://localhost:6370/0')
