@@ -1,37 +1,27 @@
-from rest_framework import viewsets
+from django.db.models import QuerySet
+from rest_framework import status
+from rest_framework.permissions import AllowAny
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.viewsets import ViewSet
 
-from apps.blog.models import Category, Comment, Post, Tag
-from apps.blog.permissions import IsAuthorOrReadOnly
-from apps.blog.serializers import (
-    CategorySerializer,
-    CommentSerializer,
-    PostSerializer,
-    TagSerializer,
-)
-
-class CategoryViewSet(viewsets.ModelViewSet):
-    queryset = Category.objects.all()
-    serializer_class = CategorySerializer
+from apps.blog.models import Category, Tag
+from apps.blog.serializers import CategorySerializer, TagSerializer
 
 
-class TagViewSet(viewsets.ModelViewSet):
-    queryset = Tag.objects.all()
-    serializer_class = TagSerializer
+class CategoryViewSet(ViewSet):
+    permission_classes = [AllowAny]
+
+    def list(self, request: Request) -> Response:
+        categories: QuerySet[Category] = Category.objects.order_by("name")
+        data = CategorySerializer(categories, many=True).data
+        return Response(data, status=status.HTTP_200_OK)
 
 
-class PostViewSet(viewsets.ModelViewSet):
-    queryset = Post.objects.all().order_by('-created_at')
-    serializer_class = PostSerializer
-    permission_classes = [IsAuthorOrReadOnly]
+class TagViewSet(ViewSet):
+    permission_classes = [AllowAny]
 
-    def perform_create(self, serializer: PostSerializer) -> None:
-        serializer.save(author=self.request.user)
-
-
-class CommentViewSet(viewsets.ModelViewSet):
-    queryset = Comment.objects.all().order_by('-created_at')
-    serializer_class = CommentSerializer
-    permission_classes = [IsAuthorOrReadOnly]
-
-    def perform_create(self, serializer: CommentSerializer) -> None:
-        serializer.save(author=self.request.user)
+    def list(self, request: Request) -> Response:
+        tags: QuerySet[Tag] = Tag.objects.order_by("name")
+        data = TagSerializer(tags, many=True).data
+        return Response(data, status=status.HTTP_200_OK)
