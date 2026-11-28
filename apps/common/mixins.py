@@ -18,7 +18,7 @@ class ValidationMixin:
         return serializer
 
 
-class ObjextlookMixin:
+class ObjectLookupMixin:
     """Find the object or answer 404: writen once for every ViewSet."""
 
     def get_object_or_404(self, queryset: QuerySet, **filters: Any) -> Model:

@@ -1,12 +1,27 @@
-from django.db.models import QuerySet
+from django.db.models import Count, Prefetch, Q, QuerySet
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import AllowAny, IsAuthenticatedOrReadOnly
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.viewsets import ViewSet
 
-from apps.blog.models import Category, Tag
-from apps.blog.serializers import CategorySerializer, TagSerializer
+from apps.blog.models import Category, Post, Tag
+from apps.blog.serializers import (
+    CategorySerializer,
+    PostDetailSerializer,
+    PostListSerializer,
+    TagSerializer,
+)
+from apps.common.mixins import ObjectLookupMixin
+
+POSTS_PAGE_SIZE = 10
+CATEGORY_QUERY_PARAM = "category"
+ID_REGEX = r"\d+"  # /posts/abc -> 404 from the router, not 500
+
+
+class PostPagination(PageNumberPagination):
+    page_size = POSTS_PAGE_SIZE
 
 
 class CategoryViewSet(ViewSet):
@@ -25,3 +40,44 @@ class TagViewSet(ViewSet):
         tags: QuerySet[Tag] = Tag.objects.order_by("name")
         data = TagSerializer(tags, many=True).data
         return Response(data, status=status.HTTP_200_OK)
+
+
+class PostViewSet(ObjectLookupMixin, ViewSet):
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    lookup_value_regex = ID_REGEX
+
+    # ---------- helpers ----------
+    def _posts(self) -> QuerySet[Post]:
+        """Everything the answer needs, without N+1: 1 JOIN query + 1 query for the tags."""
+        return (
+            Post.objects.select_related("author", "category")
+            .prefetch_related(Prefetch("tags", queryset=Tag.objects.order_by("name")))
+            .annotate(comments_count=Count("comments"))
+        )
+
+    def _visible_posts(self, request: Request) -> QuerySet[Post]:
+        """Published posts + your own drafts. Another user's draft 'doesn't exist'."""
+        published = Q(status=Post.Status.PUBLISHED)
+        if request.user.is_authenticated:  # AnonymousUser in filter() -> TypeError -> 500
+            return self._posts().filter(published | Q(author=request.user))
+        return self._posts().filter(published)
+
+    def _get_post(self, request: Request, pk: str) -> Post:
+        post: Post = self.get_object_or_404(self._visible_posts(request), pk=pk)
+        return post
+
+    # ---------- endpoints ----------
+    def list(self, request: Request) -> Response:
+        posts: QuerySet[Post] = (
+            self._posts().filter(status=Post.Status.PUBLISHED).order_by("-created_at", "-id")
+        )
+        category_slug: str | None = request.query_params.get(CATEGORY_QUERY_PARAM)
+        if category_slug:
+            posts = posts.filter(category__slug=category_slug)  # unknown slug -> empty list
+        paginator = PostPagination()
+        page = paginator.paginate_queryset(posts, request, view=self)
+        return paginator.get_paginated_response(PostListSerializer(page, many=True).data)
+
+    def retrieve(self, request: Request, pk: str) -> Response:
+        post: Post = self._get_post(request, pk)
+        return Response(PostDetailSerializer(post).data, status=status.HTTP_200_OK)
