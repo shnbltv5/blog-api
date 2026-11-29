@@ -21,6 +21,7 @@ from apps.blog.serializers import (
     PostWriteSerializer,
     TagSerializer,
 )
+from apps.blog.tasks import send_new_comment_email
 from apps.common.mixins import ObjectLookupMixin, ValidationMixin
 
 POSTS_PAGE_SIZE = 10
@@ -137,5 +138,7 @@ class PostViewSet(ValidationMixin, ObjectLookupMixin, ViewSet):
             return Response(CommentSerializer(comments, many=True).data, status=status.HTTP_200_OK)
 
         serializer = self.get_valid_serializer(CommentSerializer, data=request.data)
-        serializer.save(post=post, author=request.user)
+        comment = serializer.save(post=post, author=request.user)
+        if post.author_id != request.user.id:  # no email about your own comment
+            send_new_comment_email.delay(comment.id)  # the id, not the object: JSON
         return Response(serializer.data, status=status.HTTP_201_CREATED)
