@@ -52,6 +52,51 @@ Django REST API для блога с JWT-аутентификацией.
 
 ## Эндпоинты API
 
+## API
+
+Токен передаётся в заголовке `Authorization: Bearer <access token>`.
+
+### Как получить токен
+
+1. `POST /api/auths/v1/users/login` с `{"email": "...", "password": "..."}`.
+2. Токены приходят в заголовках ответа: `X-Access-Token` (15 минут) и `X-Refresh-Token` (1 день).
+3. Новый access: `POST /api/auths/v1/token/refresh` с `{"refresh": "..."}`, токен — в `X-Access-Token`.
+
+Сид-пользователи входят с паролем `seedpass123`.
+
+| Метод | URL | Кто | Что делает |
+|---|---|---|---|
+| POST | `/api/auths/v1/users/register` | все | регистрация |
+| POST | `/api/auths/v1/users/login` | все | вход, токены в заголовках |
+| POST | `/api/auths/v1/token/refresh` | все | новый access-токен |
+| GET | `/api/auths/v1/users/me` | вошедший | свой профиль |
+| PATCH | `/api/auths/v1/users/me` | вошедший | изменить имя и фамилию |
+| GET | `/api/blog/v1/categories` | все | категории (кэш Redis, 10 мин) |
+| GET | `/api/blog/v1/tags` | все | теги (кэш Redis, 10 мин) |
+| GET | `/api/blog/v1/posts` | все | опубликованные посты, 10 на страницу, `?page=`, `?category=<slug>` |
+| POST | `/api/blog/v1/posts` | вошедший | создать пост |
+| GET | `/api/blog/v1/posts/<id>` | все | один пост; черновик — только автору |
+| PATCH | `/api/blog/v1/posts/<id>` | автор | изменить пост |
+| DELETE | `/api/blog/v1/posts/<id>` | автор или staff | удалить пост |
+| GET | `/api/blog/v1/posts/<id>/comments` | все | комментарии опубликованного поста |
+| POST | `/api/blog/v1/posts/<id>/comments` | вошедший | комментарий + письмо автору поста (Celery) |
+
+Postman-коллекция: `docs/blog-api.postman_collection.json`.
+
+## Redis и Celery
+
+Redis — кэш категорий и тегов и очередь для Celery. Адрес — `BLOG_REDIS_URL` в `settings/.env`.
+
+    brew install redis
+    brew services start redis
+    redis-cli ping            # PONG
+
+Celery-воркер — во втором терминале:
+
+    celery -A settings worker --loglevel=info
+
+Письма не отправляются, а печатаются в терминал воркера (console email backend).
+
 ### Auth (/api/v1/auth/)
 
 | Метод | Эндпоинт | Описание |
@@ -114,7 +159,7 @@ Aidana Shynbulatova, KBTU
 
 ## Использование AI
 
-Claude использовался для объяснения документации Django и Unfold и проверки кода. Весь код проверен и запущен мной.
+Claude использовался для объяснения документации Django и Unfold и проверки кода. Весь код написан, проверен и запущен мной.
 
 ## Практика 3 — Django ORM
 
