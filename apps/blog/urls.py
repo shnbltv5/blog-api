@@ -1,14 +1,12 @@
-from rest_framework.routers import DefaultRouter
+from rest_framework.routers import SimpleRouter
 
-from apps.blog.views import CategoryViewSet, CommentViewSet, PostViewSet, TagViewSet
+from apps.blog.views import CategoryViewSet, PostViewSet, TagViewSet
 
-app_name = 'blog'
+app_name = "blog"
 
-router = DefaultRouter()
-router.register('categories', CategoryViewSet, basename='category')
-router.register('tags', TagViewSet, basename='tag')
-router.register('posts', PostViewSet, basename='post')
-router.register('comments', CommentViewSet, basename='comment')
+router = SimpleRouter(trailing_slash=False)
+router.register("categories", CategoryViewSet, basename="category")
+router.register("tags", TagViewSet, basename="tag")
+router.register("posts", PostViewSet, basename="post")
 
 urlpatterns = router.urls
-

@@ -3,3 +3,5 @@ django-unfold==0.110.1
 djangorestframework==3.18.3
 djangorestframework-simplejwt==5.5.1
 python-decouple==3.8
+redis==5.2.1
+celery[redis]==5.5.3
