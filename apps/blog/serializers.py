@@ -79,3 +79,12 @@ class PostWriteSerializer(serializers.ModelSerializer):
     def create(self, validated_data: dict[str, Any]) -> Post:
         validated_data["slug"] = unique_post_slug(validated_data["title"])
         return super().create(validated_data)  # author comes from save(author=...)
+
+
+class CommentSerializer(serializers.ModelSerializer):
+    author = AuthorSerializer(read_only=True)
+
+    class Meta:
+        model = Comment
+        fields = ["id", "author", "body", "created_at"]
+        read_only_fields = ["id", "created_at"]

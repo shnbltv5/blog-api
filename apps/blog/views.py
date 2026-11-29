@@ -1,5 +1,6 @@
 from django.db.models import Count, Prefetch, Q, QuerySet
 from rest_framework import status
+from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAuthenticatedOrReadOnly
 from rest_framework.request import Request
@@ -10,6 +11,7 @@ from apps.blog.models import Category, Post, Tag
 from apps.blog.permissions import IsAuthorOrStaffCanDelete
 from apps.blog.serializers import (
     CategorySerializer,
+    CommentSerializer,
     PostDetailSerializer,
     PostListSerializer,
     PostWriteSerializer,
@@ -107,3 +109,17 @@ class PostViewSet(ValidationMixin, ObjectLookupMixin, ViewSet):
         post: Post = self._get_post(request, pk)
         post.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=["get", "post"], url_path="comments")
+    def comments(self, request: Request, pk: str) -> Response:
+        # no check_object_permissions here: any logged-in user may comment
+        post: Post = self.get_object_or_404(
+            Post.objects.filter(status=Post.Status.PUBLISHED).select_related("author"), pk=pk
+        )
+        if request.method == "GET":
+            comments = post.comments.select_related("author").order_by("created_at", "id")
+            return Response(CommentSerializer(comments, many=True).data, status=status.HTTP_200_OK)
+
+        serializer = self.get_valid_serializer(CommentSerializer, data=request.data)
+        serializer.save(post=post, author=request.user)
+        return Response(serializer.data, status=status.HTTP_201_CREATED)
