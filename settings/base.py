@@ -78,6 +78,13 @@ SIMPLE_JWT = {
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
 
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+        'LOCATION': conf.REDIS_URL,
+    }
+}
+
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'Asia/Almaty'
 USE_I18N = True

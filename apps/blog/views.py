@@ -1,3 +1,6 @@
+from typing import Any
+
+from django.core.cache import cache
 from django.db.models import Count, Prefetch, Q, QuerySet
 from rest_framework import status
 from rest_framework.decorators import action
@@ -5,6 +8,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAuthenticatedOrReadOnly
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.serializers import BaseSerializer
 from rest_framework.viewsets import ViewSet
 
 from apps.blog.models import Category, Post, Tag
@@ -20,8 +24,20 @@ from apps.blog.serializers import (
 from apps.common.mixins import ObjectLookupMixin, ValidationMixin
 
 POSTS_PAGE_SIZE = 10
+CACHE_TIMEOUT_SECONDS = 10 * 60  # 10 minutes
+CATEGORIES_CACHE_KEY = "categories"
+TAGS_CACHE_KEY = "tags"
 CATEGORY_QUERY_PARAM = "category"
 ID_REGEX = r"\d+"  # /posts/abc -> 404 from the router, not 500
+
+
+def cached_list(key: str, queryset: QuerySet, serializer_class: type[BaseSerializer]) -> Any:
+    """Look in Redis first. Not there -> read the DB, put the answer into Redis."""
+    data: Any = cache.get(key)
+    if data is None:
+        data = serializer_class(queryset, many=True).data
+        cache.set(key, data, CACHE_TIMEOUT_SECONDS)
+    return data
 
 
 class PostPagination(PageNumberPagination):
@@ -33,7 +49,7 @@ class CategoryViewSet(ViewSet):
 
     def list(self, request: Request) -> Response:
         categories: QuerySet[Category] = Category.objects.order_by("name")
-        data = CategorySerializer(categories, many=True).data
+        data = cached_list(CATEGORIES_CACHE_KEY, categories, CategorySerializer)
         return Response(data, status=status.HTTP_200_OK)
 
 
@@ -42,7 +58,7 @@ class TagViewSet(ViewSet):
 
     def list(self, request: Request) -> Response:
         tags: QuerySet[Tag] = Tag.objects.order_by("name")
-        data = TagSerializer(tags, many=True).data
+        data = cached_list(CATEGORIES_CACHE_KEY, tags, TagSerializer)
         return Response(data, status=status.HTTP_200_OK)
 
 
