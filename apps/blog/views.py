@@ -7,13 +7,15 @@ from rest_framework.response import Response
 from rest_framework.viewsets import ViewSet
 
 from apps.blog.models import Category, Post, Tag
+from apps.blog.permissions import IsAuthorOrStaffCanDelete
 from apps.blog.serializers import (
     CategorySerializer,
     PostDetailSerializer,
     PostListSerializer,
+    PostWriteSerializer,
     TagSerializer,
 )
-from apps.common.mixins import ObjectLookupMixin
+from apps.common.mixins import ObjectLookupMixin, ValidationMixin
 
 POSTS_PAGE_SIZE = 10
 CATEGORY_QUERY_PARAM = "category"
@@ -42,8 +44,8 @@ class TagViewSet(ViewSet):
         return Response(data, status=status.HTTP_200_OK)
 
 
-class PostViewSet(ObjectLookupMixin, ViewSet):
-    permission_classes = [IsAuthenticatedOrReadOnly]
+class PostViewSet(ValidationMixin, ObjectLookupMixin, ViewSet):
+    permission_classes = [IsAuthenticatedOrReadOnly, IsAuthorOrStaffCanDelete]
     lookup_value_regex = ID_REGEX
 
     # ---------- helpers ----------
@@ -64,7 +66,13 @@ class PostViewSet(ObjectLookupMixin, ViewSet):
 
     def _get_post(self, request: Request, pk: str) -> Post:
         post: Post = self.get_object_or_404(self._visible_posts(request), pk=pk)
+        self.check_object_permissions(request, post)  # a plain ViewSet doesn't do it itself
         return post
+
+    def _detail_response(self, pk: int, status_code: int) -> Response:
+        """Read the post again: the saved object has no comments_count and no nested data."""
+        post: Post = self._posts().get(pk=pk)
+        return Response(PostDetailSerializer(post).data, status=status_code)
 
     # ---------- endpoints ----------
     def list(self, request: Request) -> Response:
@@ -81,3 +89,21 @@ class PostViewSet(ObjectLookupMixin, ViewSet):
     def retrieve(self, request: Request, pk: str) -> Response:
         post: Post = self._get_post(request, pk)
         return Response(PostDetailSerializer(post).data, status=status.HTTP_200_OK)
+
+    def create(self, request: Request) -> Response:
+        serializer = self.get_valid_serializer(PostWriteSerializer, data=request.data)
+        post: Post = serializer.save(author=request.user)  # the client can't choose the author
+        return self._detail_response(post.pk, status.HTTP_201_CREATED)
+
+    def partial_update(self, request: Request, pk: str) -> Response:
+        post: Post = self._get_post(request, pk)
+        serializer = self.get_valid_serializer(
+            PostWriteSerializer, instance=post, data=request.data, partial=True
+        )
+        serializer.save()  # no slug in the serializer -> the slug doesn't change
+        return self._detail_response(post.pk, status.HTTP_200_OK)
+
+    def destroy(self, request: Request, pk: str) -> Response:
+        post: Post = self._get_post(request, pk)
+        post.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
